@@ -57,7 +57,7 @@ try {
     $null = Start-Process -FilePath $nginx -ArgumentList @('-p',"$root\nginx",'-c','conf/nginx.conf') -WorkingDirectory (Join-Path $root 'nginx') -WindowStyle Hidden -PassThru
     $started | ConvertTo-Json | Set-Content -LiteralPath $recordPath -Encoding utf8
     Write-Output "PageHub 已启动: $($values['WEB_ORIGIN'])"
-    Write-Output '内容服务、API 和 PostgreSQL 仅监听本机；外部访问经 Nginx HTTPS 入口。'
+    Write-Output '内容服务、API 和 PostgreSQL 仅监听本机；外部访问经 Nginx HTTP 入口。'
 } catch {
     foreach ($item in $started) { & taskkill.exe /PID $item.id /T /F *> $null }
     throw

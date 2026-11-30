@@ -49,10 +49,13 @@
 .top-layout.preview-layout{grid-template-rows:64px auto minmax(0,1fr)}
 .preview-layout .workspace-main{align-self:stretch;min-height:0}
 .preview-layout .content{display:flex;flex-direction:column;gap:8px;height:100%;min-height:0;padding-top:8px;padding-bottom:12px}
+.preview-stage{display:flex;flex:1;flex-direction:column;gap:8px;min-width:0;min-height:0}
+.preview-stage .page-viewer{display:block;flex:1;height:0;min-height:0}
+.preview-stage:fullscreen{width:100%;height:100%;padding:12px;background:var(--el-bg-color-page);box-sizing:border-box}
+.preview-stage.preview-fullscreen{position:fixed;inset:0;z-index:1000;width:100vw;height:100dvh;max-height:100dvh;padding:12px;background:var(--el-bg-color-page);box-sizing:border-box}
 .preview-toolbar{display:flex;align-items:center;gap:12px;min-height:36px;flex-shrink:0}
 .preview-toolbar h1{flex:1;min-width:0;margin:0;font-size:14px;font-weight:600;line-height:1.5;letter-spacing:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .preview-actions{flex-shrink:0;gap:4px}.preview-actions .el-button{height:28px;margin:0;padding:0 10px;font-size:12px}
-.preview-layout .page-viewer{display:block;flex:1;height:0;min-height:0}
 .directory-heading{display:flex;align-items:center;min-height:36px;margin-bottom:12px}.directory-heading h1{display:flex;align-items:center;gap:10px;font-size:16px;line-height:1.5;letter-spacing:0;margin:0}.count-badge{font-size:11px;line-height:1.5;letter-spacing:0;font-weight:500;border:1px solid var(--line);background:var(--surface);border-radius:18px;padding:2px 8px;color:var(--muted)}
 .directory-toolbar{display:flex;gap:12px;align-items:center;margin-bottom:24px;padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--surface)}.directory-toolbar>.el-input{max-width:480px;flex:1;min-width:160px}.directory-toolbar>.el-select{width:160px;flex-shrink:0}.directory-toolbar>.el-select:nth-of-type(2){width:140px}
 .view-switch{display:flex;gap:4px;margin-left:auto;padding:3px;background:var(--surface-soft);border:1px solid var(--line);border-radius:8px}.view-switch button{display:grid;place-items:center;width:30px;height:28px;border:0;border-radius:5px;background:transparent;color:var(--muted)}.view-switch button.active{background:var(--accent-soft);color:var(--el-color-primary)}

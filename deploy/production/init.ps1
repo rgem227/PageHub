@@ -65,18 +65,15 @@ if ($LASTEXITCODE -ne 0) { throw '生产数据库和管理员初始化失败。'
 $nginxConfig = Join-Path $root 'nginx\conf\nginx.conf'
 $nginxText = (Get-Content (Join-Path $PSScriptRoot 'nginx.conf.template') -Raw).Replace('__LAN_IP__', $ip)
 [IO.File]::WriteAllText($nginxConfig, $nginxText, [Text.UTF8Encoding]::new($false))
-icacls (Join-Path $root 'certs') /inheritance:r /grant:r "$($env:USERDOMAIN)\$($env:USERNAME):(OI)(CI)F" 'NT AUTHORITY\SYSTEM:(OI)(CI)F' 'BUILTIN\Administrators:(OI)(CI)F' 'NT AUTHORITY\NETWORK SERVICE:(OI)(CI)RX' | Out-Null
 icacls $credDir /inheritance:r /grant:r "$($env:USERDOMAIN)\$($env:USERNAME):(OI)(CI)F" 'NT AUTHORITY\SYSTEM:(OI)(CI)F' 'BUILTIN\Administrators:(OI)(CI)F' | Out-Null
 icacls (Join-Path $root 'app\.env') /inheritance:r /grant:r "$($env:USERDOMAIN)\$($env:USERNAME):F" 'NT AUTHORITY\SYSTEM:F' 'BUILTIN\Administrators:F' | Out-Null
-Import-Certificate -FilePath (Join-Path $root 'certs\pagehub-trust.cer') -CertStoreLocation 'Cert:\LocalMachine\Root' | Out-Null
-$firewallRule = Get-NetFirewallRule -DisplayName 'PageHub Production HTTPS' -ErrorAction SilentlyContinue
+$firewallRule = Get-NetFirewallRule -DisplayName 'PageHub Production HTTP' -ErrorAction SilentlyContinue
 if (-not $firewallRule) {
-    $firewallRule = New-NetFirewallRule -DisplayName 'PageHub Production HTTPS' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 51730,51731 -Profile Any -RemoteAddress LocalSubnet
+    $firewallRule = New-NetFirewallRule -DisplayName 'PageHub Production HTTP' -Direction Inbound -Action Allow -Protocol TCP -LocalPort 51730,51731 -Profile Any -RemoteAddress LocalSubnet
 } else {
     Set-NetFirewallRule -InputObject $firewallRule -Profile Any
     Get-NetFirewallAddressFilter -AssociatedNetFirewallRule $firewallRule | Set-NetFirewallAddressFilter -RemoteAddress LocalSubnet
 }
 
-Write-Output "初始化完成。访问地址: https://${ip}:51730"
-Write-Output '证书信任文件（其他电脑首次访问前导入）: certs\pagehub-trust.cer'
+Write-Output "初始化完成。访问地址: http://${ip}:51730"
 $env:PAGEHUB_PG_ADMIN_PASSWORD = $null

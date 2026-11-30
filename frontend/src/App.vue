@@ -78,6 +78,9 @@ const uploadForm = reactive({ title: '', path: '', entry: '', page_id: '' })
 const chosenFile = ref<File>()
 const viewer = ref<any>(null)
 const preview = ref('')
+const previewStage = ref<HTMLElement>()
+const previewFullscreen = ref(false)
+const previewFullscreenMode = ref<'native' | 'fallback' | ''>('')
 const versionsDialog = ref(false)
 const versions = ref<any[]>([])
 const versionPage = ref<any>(null)
@@ -310,6 +313,7 @@ async function refresh() {
   await fetchPages()
 }
 async function navigate(id: string, pageId = '') {
+  await exitPreviewFullscreen()
   ++previewRequest
   workbenchOpen.value = false
   filePage.value = id === 'files' ? pageId : ''
@@ -348,6 +352,7 @@ function filterMenu(id: string) {
   else { syncRoute(); void fetchPages() }
 }
 async function restoreRoute() {
+  await exitPreviewFullscreen()
   ++previewRequest
   const params = new URLSearchParams(location.search)
   const requested = params.get('view') || 'overview'
@@ -374,7 +379,37 @@ async function restoreRoute() {
   else if (id) await attempt(async () => { await openPage(await api('/pages/' + id), true, false) })
   else await loadSection()
 }
-async function returnList() { ++previewRequest; viewer.value = null; preview.value = ''; syncRoute(); if (section.value === 'received-shares') receivedShares.value = await api('/shares/received'); else await fetchPages() }
+async function togglePreviewFullscreen() {
+  if (previewFullscreen.value) { await exitPreviewFullscreen(); return }
+  const stage = previewStage.value
+  if (!stage) return
+  if (window.isSecureContext && document.fullscreenEnabled && stage.requestFullscreen) {
+    try { await stage.requestFullscreen(); previewFullscreen.value = true; previewFullscreenMode.value = 'native'; return } catch {}
+  }
+  previewFullscreen.value = true; previewFullscreenMode.value = 'fallback'
+}
+async function exitPreviewFullscreen() {
+  if (previewStage.value && document.fullscreenElement === previewStage.value) {
+    try { await document.exitFullscreen() } catch {}
+  }
+  previewFullscreen.value = false; previewFullscreenMode.value = ''
+}
+function previewFullscreenChanged() {
+  if (document.fullscreenElement === previewStage.value && previewStage.value) {
+    previewFullscreen.value = true; previewFullscreenMode.value = 'native'
+  } else if (previewFullscreenMode.value === 'native') {
+    previewFullscreen.value = false; previewFullscreenMode.value = ''
+  }
+}
+function previewFullscreenKeydown(event: KeyboardEvent) {
+  if (event.key === 'Escape' && previewFullscreenMode.value === 'fallback' && !shareDialog.value) void exitPreviewFullscreen()
+}
+async function shareCurrentPreview() {
+  if (!viewer.value?.menu_id) return
+  if (document.fullscreenElement === previewStage.value) await exitPreviewFullscreen()
+  await openShare({ id: viewer.value.menu_id, name: menuName(viewer.value.menu_id) }, viewer.value.id)
+}
+async function returnList() { await exitPreviewFullscreen(); ++previewRequest; viewer.value = null; preview.value = ''; syncRoute(); if (section.value === 'received-shares') receivedShares.value = await api('/shares/received'); else await fetchPages() }
 function changePage(value: number) { pageIndex.value = value; syncRoute(true); void fetchPages() }
 async function authenticated(account: any, signingIn = false) {
   user.value = account; theme(account.theme)
@@ -432,7 +467,9 @@ async function savePreferences(values: any) {
   await attempt(async () => { await api('/preferences', json('PATCH', values)); if (values.theme) { user.value.theme = values.theme; theme(values.theme) } if (values.directory_view) user.value.directory_view = values.directory_view; await refresh(); ElMessage.success('设置已保存') })
 }
 function showUpload(page?: any) {
-  Object.assign(uploadForm, { title: page?.title || '', path: page ? menuName(page.menu_id) : '', entry: '', page_id: page?.id || '' })
+  const menuId = page?.menu_id || selectedMenu.value
+  const path = menuId && menus.value.some(menu => menu.id === menuId) ? menuName(menuId) : ''
+  Object.assign(uploadForm, { title: page?.title || '', path, entry: '', page_id: page?.id || '' })
   chosenFile.value = undefined; uploadDialog.value = true
 }
 async function submitUpload() {
@@ -650,6 +687,8 @@ async function copy(value: string) {
 }
 onMounted(async () => {
   window.addEventListener('popstate', restoreRoute)
+  document.addEventListener('fullscreenchange', previewFullscreenChanged)
+  window.addEventListener('keydown', previewFullscreenKeydown, true)
   document.addEventListener('visibilitychange', presenceVisibilityChanged)
   try { await authenticated(await api('/auth/me')) } catch { user.value = null }
   ready.value = true
@@ -657,7 +696,7 @@ onMounted(async () => {
   menuSyncTimer = setInterval(syncMenus, 15000)
   presenceTimer = setInterval(sendPresenceHeartbeat, 60000)
 })
-onUnmounted(() => { if (timer) clearInterval(timer); if (presenceTimer) clearInterval(presenceTimer); if (menuSyncTimer) clearInterval(menuSyncTimer); if (pageSearchTimer) clearTimeout(pageSearchTimer); document.removeEventListener('visibilitychange', presenceVisibilityChanged); window.removeEventListener('popstate', restoreRoute) })
+onUnmounted(() => { void exitPreviewFullscreen(); if (timer) clearInterval(timer); if (presenceTimer) clearInterval(presenceTimer); if (menuSyncTimer) clearInterval(menuSyncTimer); if (pageSearchTimer) clearTimeout(pageSearchTimer); document.removeEventListener('fullscreenchange', previewFullscreenChanged); window.removeEventListener('keydown', previewFullscreenKeydown, true); document.removeEventListener('visibilitychange', presenceVisibilityChanged); window.removeEventListener('popstate', restoreRoute) })
 </script>
 
 <template>
@@ -735,7 +774,7 @@ onUnmounted(() => { if (timer) clearInterval(timer); if (presenceTimer) clearInt
         <template v-else>
         <Catalogue v-if="flatHome" :key="routeKey" :menus="menus" :state="catalogueState" :view="user.directory_view || 'compact'" :external="workspace.tenant.open_mode === 'external'" @choose="filterMenu" @open="openEntry" @share="openShare" @view="savePreferences({ directory_view: $event })" @change="syncRoute(true)" />
         <BookmarkViewer v-else-if="viewer?.kind === 'bookmark'" :key="viewer.id" :bookmark="viewer" @back="flatLayout && section !== 'bookmarks' ? navigate('overview') : returnList()" />
-        <template v-else-if="viewer"><div class="preview-toolbar"><h1 :title="viewer.title">{{ viewer.title }}</h1><div class="inline preview-actions"><el-button v-if="viewer.menu_id && viewer.kind !== 'account-share'" text size="small" @click="openShare({ id: viewer.menu_id, name: menuName(viewer.menu_id) }, viewer.id)" :icon="Share">分享</el-button><el-button text size="small" @click="refreshPreview" :icon="Refresh" :title="viewer.kind === 'account-share' ? '重新检查分享权限' : '重新获取页面访问授权，有效期 5 分钟'">{{ viewer.kind === 'account-share' ? '刷新' : '刷新授权' }}</el-button><el-button text size="small" @click="viewer.kind === 'account-share' ? returnList() : flatLayout ? navigate('overview') : returnList()">{{ flatLayout && viewer.kind !== 'account-share' ? '返回菜单' : '返回列表' }}</el-button></div></div><iframe class="page-viewer" :src="preview" sandbox="allow-scripts" referrerpolicy="no-referrer" :title="viewer.title" /></template>
+        <template v-else-if="viewer"><section ref="previewStage" class="preview-stage" :class="{ 'preview-fullscreen': previewFullscreenMode === 'fallback' }"><div class="preview-toolbar"><h1 :title="viewer.title">{{ viewer.title }}</h1><div class="inline preview-actions"><el-button text size="small" @click="togglePreviewFullscreen" :aria-label="previewFullscreen ? '退出全屏' : '全屏展示'">{{ previewFullscreen ? '退出全屏' : '全屏展示' }}</el-button><el-button v-if="viewer.menu_id && viewer.kind !== 'account-share'" text size="small" @click="shareCurrentPreview" :icon="Share">分享</el-button><el-button text size="small" @click="refreshPreview" :icon="Refresh" :title="viewer.kind === 'account-share' ? '重新检查分享权限' : '重新获取页面访问授权，有效期 5 分钟'">{{ viewer.kind === 'account-share' ? '刷新' : '刷新授权' }}</el-button><el-button text size="small" @click="viewer.kind === 'account-share' ? returnList() : flatLayout ? navigate('overview') : returnList()">{{ flatLayout && viewer.kind !== 'account-share' ? '返回菜单' : '返回列表' }}</el-button></div></div><iframe class="page-viewer" :src="preview" sandbox="allow-scripts" referrerpolicy="no-referrer" :title="viewer.title" /></section></template>
         <template v-else>
           <div class="page-heading"><h1>{{ heading }}</h1><div class="inline heading-actions"><el-button v-if="flatLayout" text size="small" @click="navigate('overview')">返回菜单</el-button><el-button v-if="['overview','pages'].includes(section)" type="primary" size="small" :icon="Plus" @click="showUpload()">上传页面</el-button><el-button v-else text size="small" :icon="Refresh" @click="attempt(refresh)">刷新</el-button></div></div>
           <template v-if="section === 'overview'">

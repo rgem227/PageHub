@@ -30,7 +30,9 @@ class Settings(BaseSettings):
 
     @property
     def session_cookie_name(self) -> str:
-        return 'hub_session' if self.environment == 'production' else 'hub_session_dev'
+        if self.environment != 'production':
+            return 'hub_session_dev'
+        return 'hub_session' if self.web_origin.lower().startswith('https://') else 'hub_session_http'
 
     @property
     def data_dir(self) -> Path:

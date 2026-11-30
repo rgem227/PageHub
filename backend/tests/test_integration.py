@@ -517,6 +517,7 @@ def test_registration_phone_unique_and_ready(clients):
     assert blank_name.status_code == 422
     result = main.post('/api/auth/register', json={'username': name, 'full_name': '测试用户', 'phone': phone, 'code': code, 'password': 'StrongTestPassword!'})
     assert result.status_code == 200, result.text
+    assert 'secure' not in result.headers['set-cookie'].lower()
     assert result.json()['full_name'] == '测试用户'
     ids.append(result.json()['tenant_id'])
     assert main.get('/api/workspace').status_code == 200

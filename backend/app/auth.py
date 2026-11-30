@@ -75,7 +75,7 @@ def start_session(conn, response, user_id):
     value = token()
     conn.execute("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES (%s,%s,now()+interval '7 days')", (digest(value), user_id))
     conn.execute('UPDATE users SET last_activity_at=now() WHERE id=%s', (user_id,))
-    response.set_cookie(settings.session_cookie_name, value, httponly=True, secure=settings.environment == 'production', samesite='strict', max_age=7*86400, path='/')
+    response.set_cookie(settings.session_cookie_name, value, httponly=True, secure=settings.web_origin.lower().startswith('https://'), samesite='strict', max_age=7*86400, path='/')
 
 
 class PhoneInput(BaseModel):

@@ -41,4 +41,5 @@ def test_production_rejects_development_sms_mode():
 
 def test_session_cookies_are_separate_between_development_and_production():
     assert Settings(environment='development').session_cookie_name == 'hub_session_dev'
-    assert Settings(environment='production').session_cookie_name == 'hub_session'
+    assert Settings(environment='production', web_origin='https://pagehub.test').session_cookie_name == 'hub_session'
+    assert Settings(environment='production', web_origin='http://pagehub.test').session_cookie_name == 'hub_session_http'

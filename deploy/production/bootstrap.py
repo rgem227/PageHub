@@ -1,14 +1,8 @@
-import ipaddress
 import os
 import secrets
-from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import psycopg
-from cryptography import x509
-from cryptography.hazmat.primitives import hashes, serialization
-from cryptography.hazmat.primitives.asymmetric import rsa
-from cryptography.x509.oid import ExtendedKeyUsageOID, NameOID
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 from pwdlib import PasswordHash
@@ -19,45 +13,6 @@ APP_ROOT = ROOT / 'app'
 APP_USER = 'pagehub_prod_app'
 DB_NAME = 'pagehub_prod'
 DB_PORT = 55432
-
-
-def write_certificate(lan_ip):
-    cert_dir = ROOT / 'certs'
-    cert_dir.mkdir(exist_ok=True)
-    if (cert_dir / 'pagehub.crt').exists():
-        return
-
-    now = datetime.now(timezone.utc)
-    ca_key = rsa.generate_private_key(public_exponent=65537, key_size=3072)
-    ca_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'PageHub Local Root CA')])
-    ca = (x509.CertificateBuilder().subject_name(ca_name).issuer_name(ca_name)
-          .public_key(ca_key.public_key()).serial_number(x509.random_serial_number())
-          .not_valid_before(now - timedelta(minutes=5)).not_valid_after(now + timedelta(days=3650))
-          .add_extension(x509.BasicConstraints(ca=True, path_length=0), critical=True)
-          .add_extension(x509.KeyUsage(digital_signature=True, key_encipherment=False, key_cert_sign=True,
-                                      key_agreement=False, content_commitment=False, data_encipherment=False,
-                                      crl_sign=True, encipher_only=False, decipher_only=False), critical=True)
-          .sign(ca_key, hashes.SHA256()))
-
-    leaf_key = rsa.generate_private_key(public_exponent=65537, key_size=2048)
-    leaf_name = x509.Name([x509.NameAttribute(NameOID.COMMON_NAME, 'PageHub')])
-    leaf = (x509.CertificateBuilder().subject_name(leaf_name).issuer_name(ca.subject)
-            .public_key(leaf_key.public_key()).serial_number(x509.random_serial_number())
-            .not_valid_before(now - timedelta(minutes=5)).not_valid_after(now + timedelta(days=825))
-            .add_extension(x509.SubjectAlternativeName([x509.IPAddress(ipaddress.ip_address(lan_ip))]), critical=False)
-            .add_extension(x509.BasicConstraints(ca=False, path_length=None), critical=True)
-            .add_extension(x509.ExtendedKeyUsage([ExtendedKeyUsageOID.SERVER_AUTH]), critical=False)
-            .sign(ca_key, hashes.SHA256()))
-
-    (ROOT / 'credentials' / 'pagehub-root-ca.key').write_bytes(
-        ca_key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
-                             serialization.NoEncryption()))
-    (ROOT / 'certs' / 'pagehub-root-ca.crt').write_bytes(ca.public_bytes(serialization.Encoding.PEM))
-    (ROOT / 'certs' / 'pagehub-trust.cer').write_bytes(ca.public_bytes(serialization.Encoding.DER))
-    (ROOT / 'certs' / 'pagehub.crt').write_bytes(leaf.public_bytes(serialization.Encoding.PEM))
-    (ROOT / 'certs' / 'pagehub.key').write_bytes(
-        leaf_key.private_bytes(serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8,
-                               serialization.NoEncryption()))
 
 
 def main():
@@ -103,9 +58,9 @@ def main():
         f'SECRET_KEY={secret_key}',
         'ENVIRONMENT=production',
         'SMS_MODE=temporary',
-        f'WEB_ORIGIN=https://{lan_ip}:51730',
-        f'CONTENT_ORIGIN=https://{lan_ip}:51731',
-        f'MCP_PUBLIC_URL=https://{lan_ip}:51730/mcp/',
+        f'WEB_ORIGIN=http://{lan_ip}:51730',
+        f'CONTENT_ORIGIN=http://{lan_ip}:51731',
+        f'MCP_PUBLIC_URL=http://{lan_ip}:51730/mcp/',
         'STORAGE_BACKEND=s3',
         'MAX_UPLOAD_MB=20',
         'MAX_EXPANDED_MB=100',
@@ -123,13 +78,12 @@ def main():
     credentials = ROOT / 'credentials'
     credentials.mkdir(exist_ok=True)
     (credentials / 'admin-initial.txt').write_text(
-        f'用户名: admin\n临时密码: {admin_password}\n访问地址: https://{lan_ip}:51730\n'
+        f'用户名: admin\n临时密码: {admin_password}\n访问地址: http://{lan_ip}:51730\n'
         '首次登录后必须立即修改密码；确认可登录后删除本文件。\n', encoding='utf-8')
     (credentials / 'postgres-superuser.txt').write_text(
         f'PostgreSQL 管理用户: postgres\n临时初始化密码: {pg_admin_password}\n'
         '请妥善保管，仅供数据库维护使用。\n', encoding='utf-8')
-    write_certificate(lan_ip)
-    print('production schema, administrator, secrets and local TLS certificate created')
+    print('production schema, administrator and local HTTP configuration created')
 
 
 if __name__ == '__main__':
