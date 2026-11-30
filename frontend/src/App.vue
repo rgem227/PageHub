@@ -383,7 +383,7 @@ async function togglePreviewFullscreen() {
   if (previewFullscreen.value) { await exitPreviewFullscreen(); return }
   const stage = previewStage.value
   if (!stage) return
-  if (window.isSecureContext && document.fullscreenEnabled && stage.requestFullscreen) {
+  if (stage.requestFullscreen) {
     try { await stage.requestFullscreen(); previewFullscreen.value = true; previewFullscreenMode.value = 'native'; return } catch {}
   }
   previewFullscreen.value = true; previewFullscreenMode.value = 'fallback'
@@ -402,7 +402,7 @@ function previewFullscreenChanged() {
   }
 }
 function previewFullscreenKeydown(event: KeyboardEvent) {
-  if (event.key === 'Escape' && previewFullscreenMode.value === 'fallback' && !shareDialog.value) void exitPreviewFullscreen()
+  if (event.key === 'Escape' && previewFullscreenMode.value && !shareDialog.value) void exitPreviewFullscreen()
 }
 async function shareCurrentPreview() {
   if (!viewer.value?.menu_id) return
